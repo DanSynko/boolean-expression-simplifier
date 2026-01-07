@@ -1,7 +1,9 @@
 ﻿#include <iostream>
-#include <string>
 #include <algorithm>
-#include <cctype> 
+#include <cctype>
+#include <string>
+#include <vector>
+#include <stack>
 
 class AbstractSyntaxTree {
 public:
@@ -42,6 +44,7 @@ public:
         return root;
     }
 };
+using Node = AbstractSyntaxTree::Node;
 
 void safe_input(std::string& expr) {
     bool correct_expr;
@@ -51,8 +54,17 @@ void safe_input(std::string& expr) {
             return;
         }
 
-        correct_expr = true;
-        if (!std::all_of(expr.begin(), expr.end(), [](char c) { return std::string_view("abcABC&|~^()= ").find(c) != std::string_view::npos; })) {
+        //correct_expr = true;
+
+        correct_expr = !std::all_of(expr.begin(), expr.end(), [](char c) { 
+            return std::string_view("&|~^()= ").find(c) != std::string_view::npos;
+        }) && !std::all_of(expr.begin(), expr.end(), [expr](char c) {
+            for (auto it = expr.begin(); it != expr.end(); ++it) {
+                return std::isalpha(c);
+            }
+        });
+
+        if (!correct_expr) {
             correct_expr = false;
             std::cout << "Error: invalid bool expression. Try again." << std::endl;
         }
@@ -106,9 +118,102 @@ bool bool_expression_validation(std::string_view expr) {
 //
 //}
 
-//void shunting_yard_algorithm() {
-//
-//}
+Node* shunting_yard_algorithm(std::string_view expr) {
+    std::vector<char> output_arr;
+    std::stack<char> operators_stack;
+
+    for (auto it = expr.begin(); it != expr.end(); it++) {
+        if (*it == ' ') continue;
+
+        if (std::string_view("&|~^()").find(*it) != std::string_view::npos) {
+            if (*it == ')') {
+                while (!operators_stack.empty() && (operators_stack.top() != '(')) {
+                    output_arr.push_back(operators_stack.top());
+                    operators_stack.pop();
+                }
+                if (!operators_stack.empty()) {
+                    operators_stack.pop();
+                    continue;
+                }
+                else {
+                    return {};
+                }
+            }
+            else if (*it == '~') {
+                if (it == expr.begin() || std::string_view("&|^(").find(*it) != std::string_view::npos) {
+                    output_arr.push_back(*it);
+                    continue;
+                }
+            }
+            else if (*it == '^') {
+                while (!operators_stack.empty() && operators_stack.top() == '^') {
+                    output_arr.push_back(operators_stack.top());
+                    operators_stack.pop();
+                }
+            }
+            else if (*it == '|') {
+                while (!operators_stack.empty() && operators_stack.top() != '(') {
+                    output_arr.push_back(operators_stack.top());
+                    operators_stack.pop();
+                }
+            }
+            else if (*it == '=') {
+                if (output_arr.empty()) {
+                    return {};
+                }
+                output_arr.push_back('=');
+                continue;
+            }
+            operators_stack.push(*it);
+            continue;
+        }
+        else {
+            output_arr.push_back(*it);
+        }
+    }
+
+    while (!operators_stack.empty()) {
+        output_arr.push_back(operators_stack.top());
+        operators_stack.pop();
+    }
+
+    std::stack<Node*> build_tree;
+
+    for (char c : output_arr) {
+        if (std::isalpha(c)) {
+            Node* newNode = new Node{ c, nullptr, nullptr };
+            build_tree.push(newNode);
+        }
+        else {
+            if (std::string_view("&|^").find(c) != std::string_view::npos){
+                Node* b = build_tree.top();
+                build_tree.pop();
+                Node* a = build_tree.top();
+                build_tree.pop();
+                Node* newNode = new Node{ c, a, b };
+                build_tree.push(newNode);
+            }
+            else if (c == '~') {
+                Node* a = build_tree.top();
+                build_tree.pop();
+                Node* newNode_not = new Node{ c, nullptr, a };
+                build_tree.push(newNode_not);
+            }
+        }
+    }
+    Node* new_root = (!build_tree.empty()) ? build_tree.top() : nullptr;
+    return new_root;
+}
+
+
+void reverse_polish_notation_output(Node* current) {
+    if (current == nullptr) return;
+
+    reverse_polish_notation_output(current->left);
+    reverse_polish_notation_output(current->right);
+    std::cout << current->data << ". ";
+}
+
 
 int main()
 {
@@ -145,6 +250,15 @@ int main()
             }
         }
 
+        Node* AST = shunting_yard_algorithm(bool_e);
+
+        std::cout << "reverse polish notation: ";
+        reverse_polish_notation_output(AST);
+        std::cout << '\n' << std::endl;
+
+        AbstractSyntaxTree tree(AST);
+
+        std::cout << "----------------------------------------------------------------------------------------------\n" << std::endl;
     }
 
     return 0;
